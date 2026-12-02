@@ -24,7 +24,6 @@ def summarise(client: Anthropic, ticket: str) -> str:
     message = client.messages.create(
         model=MODEL,
         max_tokens=256,
-        temperature=0.2,
         messages=[{"role": "user", "content": f"Summarise: {ticket}"}],
     )
     return message.content[0].text
