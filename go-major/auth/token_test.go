@@ -17,7 +17,11 @@ func TestIssueAndVerify(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if claims.UserID != "u-42" || claims.Role != "agent" || claims.Subject != "u-42" {
+	subject, err := claims.GetSubject()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if claims.UserID != "u-42" || claims.Role != "agent" || subject != "u-42" {
 		t.Fatalf("unexpected claims %+v", claims)
 	}
 }

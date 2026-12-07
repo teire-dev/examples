@@ -6,7 +6,7 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/golang-jwt/jwt/v4"
+	"github.com/golang-jwt/jwt/v5"
 )
 
 // Issuer names this service in every token it signs.
@@ -19,7 +19,7 @@ var ErrExpired = errors.New("token expired")
 type Claims struct {
 	UserID string `json:"uid"`
 	Role   string `json:"role"`
-	jwt.StandardClaims
+	jwt.RegisteredClaims
 }
 
 // Issue signs a session token for userID that is valid from now for ttl.
@@ -27,14 +27,14 @@ func Issue(secret []byte, userID, role string, now time.Time, ttl time.Duration)
 	claims := Claims{
 		UserID: userID,
 		Role:   role,
-		StandardClaims: jwt.StandardClaims{
+		RegisteredClaims: jwt.RegisteredClaims{
 			Issuer:    Issuer,
 			Subject:   userID,
-			IssuedAt:  now.Unix(),
-			ExpiresAt: now.Add(ttl).Unix(),
+			IssuedAt:  jwt.NewNumericDate(now),
+			ExpiresAt: jwt.NewNumericDate(now.Add(ttl)),
 		},
 	}
-	return jwt.NewWithClaims(jwt.SigningMethodHS256, claims).SignedString(secret)
+	return jwt.NewWithClaims(jwt.SigningMethodHS256, &claims).SignedString(secret)
 }
 
 // Verify checks the signature and lifetime of a session token and returns its claims.
@@ -44,16 +44,21 @@ func Verify(secret []byte, token string) (*Claims, error) {
 			return nil, fmt.Errorf("unexpected signing method %v", t.Header["alg"])
 		}
 		return secret, nil
-	})
+	}, jwt.WithIssuer(Issuer))
 	if err != nil {
-		var ve *jwt.ValidationError
-		if errors.As(err, &ve) && ve.Errors&jwt.ValidationErrorExpired != 0 {
+		// Check if the error is an expiration error
+		if errors.Is(err, jwt.ErrTokenExpired) {
 			return nil, ErrExpired
 		}
 		return nil, err
 	}
 	claims, ok := parsed.Claims.(*Claims)
-	if !ok || claims.Issuer != Issuer {
+	if !ok {
+		return nil, errors.New("token not issued by " + Issuer)
+	}
+	// Issuer is validated by the validator, but we can double-check
+	issuer, err := claims.GetIssuer()
+	if err != nil || issuer != Issuer {
 		return nil, errors.New("token not issued by " + Issuer)
 	}
 	return claims, nil
